@@ -166,6 +166,27 @@ class ComparisonTests(CliTestCase):
         with self.assertRaises(ValueError):
             result.render("sarif")
 
+    def test_unchanged_unknown_rule_still_requires_review(self) -> None:
+        before = self.base_report()
+        before.findings = [self.finding(Severity.LOW, "SL.PRIVATE_SECRET.PRIVATE_RULE")]
+        result = self.compare(before, copy.deepcopy(before))
+        self.assertEqual(result.changes, ())
+        self.assertEqual(result.decision, "review-required")
+        self.assertIn("unrecognized-rules-grouped", result.review_reasons)
+
+    def test_nonblocking_unknown_rule_still_requires_review(self) -> None:
+        before = self.base_report()
+        after = copy.deepcopy(before)
+        after.findings = [self.finding(Severity.LOW, "SL.PRIVATE_SECRET.PRIVATE_RULE")]
+        result = self.compare(before, after)
+        self.assertEqual(result.changes[0]["rule_id"], "unrecognized-rule")
+        self.assertEqual(result.changes[0]["delta"], 1)
+        self.assertTrue(result.requires_review)
+        self.assertIn("unrecognized-rules-grouped", result.review_reasons)
+        removed = self.compare(after, before)
+        self.assertEqual(removed.changes[0]["delta"], -1)
+        self.assertTrue(removed.requires_review)
+
     def test_real_scans_compare_without_stable_evidence_hashes(self) -> None:
         source = self.root / "ordinary.txt"
         source.write_text("synthetic public document\n", encoding="utf-8")
